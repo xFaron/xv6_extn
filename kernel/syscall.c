@@ -101,6 +101,13 @@ extern uint64 sys_unlink(void);
 extern uint64 sys_link(void);
 extern uint64 sys_mkdir(void);
 extern uint64 sys_close(void);
+// Custom prototypes
+extern uint64 sys_hello(void);
+extern uint64 sys_getpid2(void);
+extern uint64 sys_getppid(void);
+extern uint64 sys_getnumchild(void);
+extern uint64 sys_getsyscount(void);
+extern uint64 sys_getchildsyscount(void);
 
 // An array mapping syscall numbers from syscall.h
 // to the function that handles the system call.
@@ -126,6 +133,13 @@ static uint64 (*syscalls[])(void) = {
 [SYS_link]    sys_link,
 [SYS_mkdir]   sys_mkdir,
 [SYS_close]   sys_close,
+// Custom
+[SYS_hello]   sys_hello,
+[SYS_getpid2] sys_getpid2,
+[SYS_getppid] sys_getppid,
+[SYS_getnumchild] sys_getnumchild,
+[SYS_getsyscount] sys_getsyscount,
+[SYS_getchildsyscount] sys_getchildsyscount
 };
 
 void
@@ -139,6 +153,7 @@ syscall(void)
     // Use num to lookup the system call function for num, call it,
     // and store its return value in p->trapframe->a0
     p->trapframe->a0 = syscalls[num]();
+    p->syscall_count++; // Update syscall count after sys call is run
   } else {
     printf("%d %s: unknown sys call %d\n",
             p->pid, p->name, num);

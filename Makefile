@@ -1,5 +1,6 @@
 K=kernel
 U=user
+T=test-progs
 
 OBJS = \
   $K/entry.o \
@@ -28,7 +29,8 @@ OBJS = \
   $K/sysfile.o \
   $K/kernelvec.o \
   $K/plic.o \
-  $K/virtio_disk.o
+  $K/virtio_disk.o \
+	$K/custom_syscalls.o
 
 # riscv64-unknown-elf- or riscv64-linux-gnu-
 # perhaps in /opt/riscv/bin
@@ -145,6 +147,11 @@ UPROGS=\
 	$U/_logstress\
 	$U/_forphan\
 	$U/_dorphan\
+	$U/_test_hello\
+	$U/_test_pid\
+	$U/_test_nchild\
+	$U/_test_ccount\
+	$U/_test_pcount
 
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)
