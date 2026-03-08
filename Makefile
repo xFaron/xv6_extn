@@ -30,7 +30,7 @@ OBJS = \
   $K/kernelvec.o \
   $K/plic.o \
   $K/virtio_disk.o \
-	$K/custom_syscalls.o
+	$K/custom.o
 
 # riscv64-unknown-elf- or riscv64-linux-gnu-
 # perhaps in /opt/riscv/bin
@@ -127,6 +127,8 @@ mkfs/mkfs: mkfs/mkfs.c $K/fs.h $K/param.h
 # http://www.gnu.org/software/make/manual/html_node/Chained-Rules.html
 .PRECIOUS: %.o
 
+TESTPROGS=$(pathsubst $U/%.c, $U/_, $(wildcard $U/test_*.c))
+
 UPROGS=\
 	$U/_cat\
 	$U/_echo\
@@ -151,7 +153,9 @@ UPROGS=\
 	$U/_test_pid\
 	$U/_test_nchild\
 	$U/_test_ccount\
-	$U/_test_pcount
+	$U/_test_pcount\
+	$U/_test_mlfq\
+	$U/_test_mlfq_s\
 
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)

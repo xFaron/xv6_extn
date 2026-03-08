@@ -80,9 +80,10 @@ usertrap(void)
   if(killed(p))
     kexit(-1);
 
-  // give up the CPU if this is a timer interrupt.
-  if(which_dev == 2)
+  // give up the CPU if this is a timer interrupt and the quanta is finished
+  if (which_dev == 2 && p != 0 && p->mlfq_lvl_ticks_left <= 0) {
     yield();
+  }
 
   prepare_return();
 
@@ -151,9 +152,12 @@ kerneltrap()
     panic("kerneltrap");
   }
 
-  // give up the CPU if this is a timer interrupt.
-  if(which_dev == 2 && myproc() != 0)
+  struct proc *p = myproc();
+
+  // give up the CPU if this is a timer interrupt and the quanta is finished
+  if (which_dev == 2 && p != 0 && p->mlfq_lvl_ticks_left <= 0) {
     yield();
+  }
 
   // the yield() may have caused some traps to occur,
   // so restore trap registers for use by kernelvec.S's sepc instruction.
@@ -169,6 +173,10 @@ clockintr()
     ticks++;
     wakeup(&ticks);
     release(&tickslock);
+  }
+  struct proc *p = myproc();
+  if (p != 0) {
+    p->mlfq_lvl_ticks_left--;
   }
 
   // ask for the next timer interrupt. this also clears

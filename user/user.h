@@ -31,6 +31,8 @@ int getppid(void);
 int getnumchild(void);
 int getsyscount(void);
 int getchildsyscount(int);
+int getlevel(void);
+int getmlfqinfo(int pid, struct mlfqinfo *info);
 
 // ulib.c
 int stat(const char*, struct stat*);

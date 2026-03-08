@@ -22,6 +22,9 @@ void            consoleinit(void);
 void            consoleintr(int);
 void            consputc(int);
 
+// custom.c
+void            mlfq_scheduler(void) __attribute__((noreturn));
+
 // exec.c
 int             kexec(char*, char**);
 

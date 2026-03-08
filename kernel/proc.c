@@ -125,6 +125,13 @@ found:
   p->pid = allocpid();
   p->state = USED;
   p->syscall_count = 0; // We need to init this everytime proc is allocated
+  p->mlfq_sc_before_sched = 0;
+  p->mlfq_lvl = 0;
+  p->mlfq_lvl_ticks_left = 0;
+  p->mlfq_sched_count = 0;
+  for (int i = 0; i < 4; i++) {
+    p->mlfq_ticks_consumed[i] = 0;
+  }
 
   // Allocate a trapframe page.
   if((p->trapframe = (struct trapframe *)kalloc()) == 0){

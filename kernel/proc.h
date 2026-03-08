@@ -85,18 +85,25 @@ enum procstate { UNUSED, USED, SLEEPING, RUNNABLE, RUNNING, ZOMBIE };
 struct proc {
   struct spinlock lock;
 
-  // p->lock must be held when using these:
+  // p->lock must be held when using these: (Public values are values that might be accessed by the
+  // scheduler or by other CPU's concurrently)
   enum procstate state;        // Process state
   void *chan;                  // If non-zero, sleeping on chan
   int killed;                  // If non-zero, have been killed
   int xstate;                  // Exit status to be returned to parent's wait
   int pid;                     // Process ID
-  int syscall_count;
-
+  int syscall_count;           // Total syscall's called by this process
+  int mlfq_lvl;                // Current mlfq_lvl in scheduler
+  int mlfq_lvl_ticks_left;     // Ticks left before next sched()
+  int mlfq_sc_before_sched;    // Systemcalls made during time slice
+  int mlfq_ticks_consumed[4];  // Ticks consumed per level
+  int mlfq_sched_count;        // No of times scheduled
+  
   // wait_lock must be held when using this:
   struct proc *parent;         // Parent process
-
-  // these are private to the process, so p->lock need not be held.
+  
+  // these are private to the process, so p->lock need not be held. (Private values are values that
+  // can only be accesssed by a CPU at a time)
   uint64 kstack;               // Virtual address of kernel stack
   uint64 sz;                   // Size of process memory (bytes)
   pagetable_t pagetable;       // User page table
