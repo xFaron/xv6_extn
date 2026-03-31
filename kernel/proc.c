@@ -132,6 +132,11 @@ found:
   for (int i = 0; i < 4; i++) {
     p->mlfq_ticks_consumed[i] = 0;
   }
+  p->page_faults       = 0;
+  p->pages_evicted     = 0;
+  p->pages_swapped_in  = 0;
+  p->pages_swapped_out = 0;
+  p->resident_pages    = 0;
 
   // Allocate a trapframe page.
   if((p->trapframe = (struct trapframe *)kalloc()) == 0){
@@ -168,6 +173,7 @@ freeproc(struct proc *p)
   p->trapframe = 0;
   if(p->pagetable)
     proc_freepagetable(p->pagetable, p->sz);
+  frametable_deregister_proc(p); // safety cleanup of any remaining frame table entries (PA3)
   p->pagetable = 0;
   p->sz = 0;
   p->pid = 0;
@@ -277,7 +283,7 @@ kfork(void)
   }
 
   // Copy user memory from parent to child.
-  if(uvmcopy(p->pagetable, np->pagetable, p->sz) < 0){
+  if(uvmcopy(p->pagetable, np->pagetable, p->sz, np) < 0){
     freeproc(np);
     release(&np->lock);
     return -1;

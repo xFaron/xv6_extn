@@ -33,6 +33,7 @@ int getsyscount(void);
 int getchildsyscount(int);
 int getlevel(void);
 int getmlfqinfo(int pid, struct mlfqinfo *info);
+int getvmstats(int pid, struct vmstats *info);
 
 // ulib.c
 int stat(const char*, struct stat*);

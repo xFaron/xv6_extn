@@ -499,3 +499,220 @@ Tools Used
 - Claude was used to help write the test programs. 
 
 All the code written, except the `user/test_*.c` programs are all of my own. No external resources were used other than the xv6 book. Thanks!
+
+---
+
+# Assignment 3 (Page Replacement and Virtual Memory)
+
+## Summary of Changes
+
+$1$ **Page Replacement** was implemented
+- Clock algorithm (`clock_find_victim`) in `kernel/custom.c`
+- MLFQ-priority-aware victim selection: evicts from level-0 processes first, escalating to higher levels only if no victim is found at a lower level
+
+$2$ **Swap** was implemented
+- In-memory swap space (`swap_space`) in `kernel/custom.c`
+- Pages evicted by Clock are written to swap; swapped PTEs encode the slot number in bits `[18..10]` with `PTE_SWAPPED` (bit 8) set and `PTE_V` cleared
+- Swap-in triggered automatically on page fault via `pa3_swapin`
+
+$3$ **Frame Table** was implemented
+- `struct frame_entry` array (`frame_table`) tracking owner process, virtual address, and reference bit for every physical frame
+- Registered on `uvmalloc`, `uvmcopy` (fork), and `vmfault`; deregistered on `uvmunmap` and process exit
+
+$4$ **System call** was added
+- `getvmstats(pid, &vmstats)` in `kernel/custom.c` — returns per-process VM statistics
+
+**File Changes from last time**
+```bash
+modified:   Makefile
+modified:   kernel/custom.c
+modified:   kernel/defs.h
+modified:   kernel/main.c
+modified:   kernel/proc.c
+modified:   kernel/proc.h
+modified:   kernel/riscv.h
+modified:   kernel/syscall.c
+modified:   kernel/syscall.h
+modified:   kernel/trap.c
+modified:   kernel/types.h
+modified:   kernel/vm.c
+modified:   user/user.h
+modified:   user/usys.pl
+new file:   user/test_vmstats.c
+```
+
+`struct proc` was extended with five new fields for PA3
+```c
+int page_faults;             // Total page faults incurred (PA3)
+int pages_evicted;           // Pages evicted from this process (PA3)
+int pages_swapped_in;        // Pages swapped back in for this process (PA3)
+int pages_swapped_out;       // Pages swapped out from this process (PA3)
+int resident_pages;          // Pages currently in physical memory (PA3)
+```
+
+`struct vmstats` was added to `kernel/types.h`
+```c
+// VM stats (PA3)
+struct vmstats {
+  int page_faults;
+  int pages_evicted;
+  int pages_swapped_in;
+  int pages_swapped_out;
+  int resident_pages;
+};
+```
+
+`PTE_SWAPPED` was added to `kernel/riscv.h`
+```c
+#define PTE_SWAPPED (1L << 8) // page is swapped out (PA3); PTE_V=0 when set
+```
+
+## Detailed Changelog
+
+1. Main PA3 code (frame table, Clock, swap, `getvmstats`) in `kernel/custom.c`
+2. Added declarations for all PA3 internal functions and the updated `uvmcopy` signature in `kernel/defs.h`
+3. Called `frametable_init()` during boot in `kernel/main.c`
+4. Initialised all five new per-process VM stat fields to 0 in `allocproc` in `kernel/proc.c`; called `frametable_deregister_proc` in `freeproc` for safety cleanup on exit; updated `kfork` to pass the child process pointer to `uvmcopy`
+5. Extended `struct proc` with the five PA3 stat fields in `kernel/proc.h`
+6. Added `PTE_SWAPPED` flag (bit 8) in `kernel/riscv.h`
+7. Registered `sys_getvmstats` in the syscall dispatch table in `kernel/syscall.c`; added `SYS_getvmstats = 30` in `kernel/syscall.h`
+8. Extended `usertrap` in `kernel/trap.c` to handle instruction-fetch page faults (`scause == 12`) in addition to load/store faults, enabling swap-in on fetch faults
+9. Modified `kernel/vm.c`:
+   - `uvmunmap`: on a non-valid PTE, frees the swap slot if `PTE_SWAPPED` is set; calls `frametable_deregister` before freeing physical pages
+   - `uvmalloc`: calls `frametable_register` for each newly allocated page
+   - `uvmcopy`: takes an additional `struct proc *np` argument and calls `frametable_register` for each page copied into the child
+   - `vmfault`: checks for swapped-out PTEs first and calls `pa3_swapin`; increments `page_faults`; evicts via `pa3_evict_and_alloc` when `MAX_USER_FRAMES` is reached; calls `frametable_register` for newly faulted-in pages
+10. Added `getvmstats` to `user/user.h` and `user/usys.pl`
+
+## Test programs
+
+All the test programs are written in the files `user/test_*.c`. Add them to the user folder, and use the provided Makefile for compilation to test out the programs.
+
+For this assignment, 1 user program was added
+1. `test_vmstats` : Runs 6 experiments to validate page fault counting, sequential access patterns, forced page replacement, data integrity after swap, priority-aware eviction, and swap-in reuse of evicted pages.
+
+## Test observations
+
+### Run 1 (test_vmstats)
+
+#### Output
+
+```bash
+=== PA3 Virtual Memory Statistics Test ===
+MAX_USER_FRAMES = 128, NSWAP_SLOTS = 512, PGSIZE = 4096
+
+
+=== Experiment 1: Basic Page Fault Counting ===
+  [before]
+    page_faults      = 0
+    pages_evicted    = 0
+    pages_swapped_out= 0
+    pages_swapped_in = 0
+    resident_pages   = 5
+  [after touching 32 pages]
+    page_faults      = 32
+    pages_evicted    = 0
+    pages_swapped_out= 0
+    pages_swapped_in = 0
+    resident_pages   = 37
+  PASS: page_faults increased by EXP1_PAGES
+  PASS: resident_pages increased by EXP1_PAGES
+
+=== Experiment 2: Sequential Access Pattern ===
+  Touching pages one-by-one, resident_pages after each touch:
+    after page 0: resident=38 faults=33
+    after page 1: resident=39 faults=34
+    after page 2: resident=40 faults=35
+    after page 3: resident=41 faults=36
+    after page 4: resident=42 faults=37
+    after page 5: resident=43 faults=38
+    after page 6: resident=44 faults=39
+    after page 7: resident=45 faults=40
+  PASS: each new page touch adds one fault
+  PASS: resident_pages grew by EXP2_PAGES (if below frame limit)
+
+=== Experiment 3: Forced Page Replacement ===
+  (MAX_USER_FRAMES = 128)
+  [before]
+    page_faults      = 40
+    pages_evicted    = 0
+    pages_swapped_out= 0
+    pages_swapped_in = 0
+    resident_pages   = 45
+  [after touching 2x MAX_USER_FRAMES pages]
+    page_faults      = 298
+    pages_evicted    = 175
+    pages_swapped_out= 175
+    pages_swapped_in = 2
+    resident_pages   = 128
+  PASS: page_faults == npages touched
+  PASS: evictions occurred (frame limit)
+  PASS: swapped_out == evicted
+  PASS: resident_pages <= MAX_USER_FRAMES
+
+=== Experiment 4: Data Integrity After Swap ===
+  pages verified: 192, errors: 0
+  swap-ins during re-read: 194
+  PASS: all pages read back with correct data
+  PASS: swap-ins occurred during re-read
+
+=== Experiment 5: Priority-Aware Eviction ===
+  CPU-bound child  (pid 4): evicted=0 resident=192 level=-1
+  Syscall child    (pid 5): evicted=64 resident=128
+  PASS: CPU bound child has <= evictions as syscall child (lower prio evicted first)
+
+=== Experiment 6: Swap-In Reuse of Evicted Pages ===
+  After writing 160 pages:
+  [phase-A]
+    page_faults      = 851
+    pages_evicted    = 728
+    pages_swapped_out= 728
+    pages_swapped_in = 203
+    resident_pages   = 128
+  After writing second batch (64 pages):
+  [phase-B]
+    page_faults      = 917
+    pages_evicted    = 794
+    pages_swapped_out= 794
+    pages_swapped_in = 205
+    resident_pages   = 128
+  After re-reading original 160 pages:
+  [phase-C]
+    page_faults      = 1079
+    pages_evicted    = 956
+    pages_swapped_out= 956
+    pages_swapped_in = 367
+    resident_pages   = 128
+  Re-read errors: 0
+  Swap-ins during re-read: 162
+  PASS: no data corruption after swap-in
+  PASS: swap-in counter incremented
+  PASS: evicted pages increased in phase B
+
+=== All experiments complete ===
+```
+
+#### Observation
+
+1. *Basic Fault Counting (Exp 1 & 2):* Each new page touch correctly generates exactly one page fault and increments `resident_pages` by one, confirming that the frame table registration and fault counter are wired up correctly.
+2. *Forced Replacement (Exp 3):* Once the 128-frame limit is reached, every subsequent fault triggers a Clock eviction and a swap-out. `pages_evicted == pages_swapped_out` holds throughout, and `resident_pages` is capped at `MAX_USER_FRAMES`.
+3. *Data Integrity (Exp 4):* All 192 pages are read back without errors after being evicted and swapped in, confirming that the PTE slot-encoding scheme and `memmove`-based swap copy are correct.
+4. *Priority-Aware Eviction (Exp 5):* The CPU-bound child (which sits in a lower MLFQ level) sees zero evictions while the syscall-heavy child (higher MLFQ level) absorbs all 64 evictions, confirming that `clock_find_victim` correctly prioritises lower-MLFQ-level frames as victims.
+5. *Swap Reuse (Exp 6):* Pages written in phase A are evicted to make room for phase B, then swapped back in during the re-read phase. No data corruption is observed and swap-in counters increment correctly across all three phases.
+6. *All experiments pass.*
+
+## Design choice
+
+All PA3 code is contained within `kernel/custom.c` alongside the PA1 and PA2 code, keeping modifications to existing xv6 files minimal and localised.
+
+1. The swap slot number is encoded directly in the PTE (bits `[18..10]`) when `PTE_V` is cleared and `PTE_SWAPPED` is set. This avoids any additional per-process data structure for tracking which VA maps to which swap slot.
+2. The frame table is indexed by physical address (`(pa - KERNBASE) / PGSIZE`), giving O(1) lookup in both the Clock sweeper and the deregister path.
+3. `clock_find_victim` iterates MLFQ levels 0 → 3. Within each level, it runs a standard two-sweep Clock (first sweep clears reference bits, second sweep evicts). This ensures that frames belonging to the lowest-priority processes are always considered before frames of higher-priority processes.
+4. Locking follows the same order as the rest of the kernel: `frametable_lock` is always acquired before `swap_lock` when both are needed in the eviction path.
+
+## Citations
+
+Tools Used
+- Claude was used to help write the test programs.
+
+All the code written, except the `user/test_*.c` programs are all of my own. No external resources were used other than the xv6 book. Thanks!

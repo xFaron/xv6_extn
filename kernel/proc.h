@@ -98,6 +98,11 @@ struct proc {
   int mlfq_sc_before_sched;    // Systemcalls made during time slice
   int mlfq_ticks_consumed[4];  // Ticks consumed per level
   int mlfq_sched_count;        // No of times scheduled
+  int page_faults;             // Total page faults incurred (PA3)
+  int pages_evicted;           // Pages evicted from this process (PA3)
+  int pages_swapped_in;        // Pages swapped back in for this process (PA3)
+  int pages_swapped_out;       // Pages swapped out from this process (PA3)
+  int resident_pages;          // Pages currently in physical memory (PA3)
   
   // wait_lock must be held when using this:
   struct proc *parent;         // Parent process

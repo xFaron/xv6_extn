@@ -156,6 +156,7 @@ UPROGS=\
 	$U/_test_pcount\
 	$U/_test_mlfq\
 	$U/_test_mlfq_s\
+	$U/_test_vmstats\
 
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)

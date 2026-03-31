@@ -200,11 +200,17 @@ uvmunmap(pagetable_t pagetable, uint64 va, uint64 npages, int do_free)
 
   for(a = va; a < va + npages*PGSIZE; a += PGSIZE){
     if((pte = walk(pagetable, a, 0)) == 0) // leaf page table entry allocated?
-      continue;   
-    if((*pte & PTE_V) == 0)  // has physical page been allocated?
       continue;
+    if((*pte & PTE_V) == 0) {
+      // If swapped out, free the swap slot
+      if (do_free && (*pte & PTE_SWAPPED))
+        pa3_free_swap_slot((int)(*pte >> 10));
+      *pte = 0;
+      continue;
+    }
     if(do_free){
       uint64 pa = PTE2PA(*pte);
+      frametable_deregister(pa);
       kfree((void*)pa);
     }
     *pte = 0;
@@ -235,6 +241,7 @@ uvmalloc(pagetable_t pagetable, uint64 oldsz, uint64 newsz, int xperm)
       uvmdealloc(pagetable, a, oldsz);
       return 0;
     }
+    frametable_register((uint64)mem, myproc(), a);
   }
   return newsz;
 }
@@ -294,7 +301,7 @@ uvmfree(pagetable_t pagetable, uint64 sz)
 // returns 0 on success, -1 on failure.
 // frees any allocated pages on failure.
 int
-uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
+uvmcopy(pagetable_t old, pagetable_t new, uint64 sz, struct proc *np)
 {
   pte_t *pte;
   uint64 pa, i;
@@ -315,6 +322,7 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
       kfree(mem);
       goto err;
     }
+    frametable_register((uint64)mem, np, i);
   }
   return 0;
 
@@ -458,17 +466,37 @@ vmfault(pagetable_t pagetable, uint64 va, int read)
   if (va >= p->sz)
     return 0;
   va = PGROUNDDOWN(va);
+
+  // Check if page was swapped out
+  pte_t *pte = walk(pagetable, va, 0);
+  if (pte && (*pte & PTE_V) == 0 && (*pte & PTE_SWAPPED)) {
+    return pa3_swapin(p, pagetable, va, pte);
+  }
+
   if(ismapped(pagetable, va)) {
     return 0;
   }
-  mem = (uint64) kalloc();
-  if(mem == 0)
+
+  p->page_faults++;
+
+  // Evict if user frame limit reached, otherwise try normal allocation
+  if (pa3_frame_limit_reached()) {
+    mem = pa3_evict_and_alloc(p, va);
+    if (mem == 0)
+      mem = (uint64)kalloc();  // swap full: exceed limit rather than crash
+  } else {
+    mem = (uint64) kalloc();
+    if(mem == 0)
+      mem = pa3_evict_and_alloc(p, va);  // fallback if physical memory is truly full
+  }
+  if (mem == 0)
     return 0;
   memset((void *) mem, 0, PGSIZE);
   if (mappages(p->pagetable, va, PGSIZE, mem, PTE_W|PTE_U|PTE_R) != 0) {
     kfree((void *)mem);
     return 0;
   }
+  frametable_register(mem, p, va);
   return mem;
 }
 

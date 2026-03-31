@@ -16,3 +16,12 @@ struct mlfqinfo {
   int times_scheduled;  // Total number of times scheduled
   int total_syscalls;   // Total syscalls from getsyscount()
 };
+
+// VM stats (PA3)
+struct vmstats {
+  int page_faults;
+  int pages_evicted;
+  int pages_swapped_in;
+  int pages_swapped_out;
+  int resident_pages;
+};

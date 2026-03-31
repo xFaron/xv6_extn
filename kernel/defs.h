@@ -24,6 +24,14 @@ void            consputc(int);
 
 // custom.c
 void            mlfq_scheduler(void) __attribute__((noreturn));
+void            frametable_init(void);
+void            frametable_register(uint64, struct proc *, uint64);
+void            frametable_deregister(uint64);
+void            frametable_deregister_proc(struct proc *);
+uint64          pa3_evict_and_alloc(struct proc *, uint64);
+uint64          pa3_swapin(struct proc *, pagetable_t, uint64, pte_t *);
+int             pa3_free_swap_slot(int);
+int             pa3_frame_limit_reached(void);
 
 // exec.c
 int             kexec(char*, char**);
@@ -161,7 +169,7 @@ int             mappages(pagetable_t, uint64, uint64, uint64, int);
 pagetable_t     uvmcreate(void);
 uint64          uvmalloc(pagetable_t, uint64, uint64, int);
 uint64          uvmdealloc(pagetable_t, uint64, uint64);
-int             uvmcopy(pagetable_t, pagetable_t, uint64);
+int             uvmcopy(pagetable_t, pagetable_t, uint64, struct proc *);
 void            uvmfree(pagetable_t, uint64);
 void            uvmunmap(pagetable_t, uint64, uint64, int);
 void            uvmclear(pagetable_t, uint64);
