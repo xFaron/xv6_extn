@@ -4,7 +4,6 @@
 #include "kernel/types.h"
 #include "kernel/stat.h"
 #include "user/user.h"
-#include "kernel/vmstats.h"
 
 // ============================================================
 // PA4_3 (original by Tanish)
@@ -25,11 +24,11 @@ test_pa4_3(void)
     printf("=== test_clock: Clock Reference Bit Behavior ===\n");
 
     // Allocate hot + cold + pressure regions
-    char *hot  = sbrk((uint64)HOT_PAGES * PAGE_SIZE_3);
-    char *cold = sbrk((uint64)COLD_PAGES * PAGE_SIZE_3);
+    char *hot  = sbrklazy((uint64)HOT_PAGES * PAGE_SIZE_3);
+    char *cold = sbrklazy((uint64)COLD_PAGES * PAGE_SIZE_3);
 
     if (hot == (char *)-1 || cold == (char *)-1) {
-        printf("FAIL: sbrk\n");
+        printf("FAIL: sbrklazy\n");
         return;
     }
 
@@ -47,9 +46,9 @@ test_pa4_3(void)
     }
 
     // Apply pressure to force evictions
-    char *pressure = sbrk((uint64)PRESSURE_PAGES * PAGE_SIZE_3);
+    char *pressure = sbrklazy((uint64)PRESSURE_PAGES * PAGE_SIZE_3);
     if (pressure == (char *)-1) {
-        printf("FAIL: sbrk for pressure\n");
+        printf("FAIL: sbrklazy for pressure\n");
         return;
     }
     for (int i = 0; i < PRESSURE_PAGES; i++)
@@ -108,9 +107,9 @@ test_pa4_4(void)
     printf("PID: %d | Frame limit: %d | Allocating: %d pages\n",
            pid, FRAME_LIMIT_4, NUM_PAGES_4);
 
-    char *mem = sbrk((uint64)NUM_PAGES_4 * PAGE_SIZE_4);
+    char *mem = sbrklazy((uint64)NUM_PAGES_4 * PAGE_SIZE_4);
     if (mem == (char *)-1) {
-        printf("FAIL: sbrk failed\n");
+        printf("FAIL: sbrklazy failed\n");
         return;
     }
 
@@ -188,9 +187,9 @@ test_pa4_6(void)
     printf("=== test_swap: Swap Correctness Stress Test ===\n");
     printf("PID: %d | %d pages | %d passes\n", pid, NUM_PAGES_6, NUM_PASSES_6);
 
-    char *mem = sbrk((uint64)NUM_PAGES_6 * PAGE_SIZE_6);
+    char *mem = sbrklazy((uint64)NUM_PAGES_6 * PAGE_SIZE_6);
     if (mem == (char *)-1) {
-        printf("FAIL: sbrk\n");
+        printf("FAIL: sbrklazy\n");
         return;
     }
 
@@ -279,7 +278,7 @@ test_pa4_8(void)
     struct vmstats s0, s1;
 
     char *mem = sbrklazy(TOTAL_PAGES_8 * PAGE_SIZE_8);
-    if (mem == (char *)-1) { printf("FAIL: sbrk\n"); return; }
+    if (mem == (char *)-1) { printf("FAIL: sbrklazy\n"); return; }
 
     getvmstats(pid, &s0);
 

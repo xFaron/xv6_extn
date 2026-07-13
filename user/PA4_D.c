@@ -4,7 +4,7 @@
 #include "kernel/types.h"
 #include "kernel/stat.h"
 #include "user/user.h"
-#include "kernel/diskstat.h"
+#include "kernel/types.h"
 
 // ============================================================
 // PA4_11 (original by Tanish)
@@ -59,11 +59,11 @@ test_pa4_11(void)
     } else {
         trigger_swap_workload_11();
     }
-    getdiskstats(getpid2(),&diskstat);
-    printf("\nDisk Stats (FCFS): Reads=%d, Writes=%d, Avg Latency=%d.%d ticks\n",
-           diskstat.reads, diskstat.writes, diskstat.avg_latency / 100, diskstat.avg_latency % 100);
+    getdiskstats(&diskstat);
+    printf("\nDisk Stats (FCFS):.disk_reads=%ld,.disk_writes=%ld, Avg Latency=%ld.%ld ticks\n",
+           diskstat.disk_reads, diskstat.disk_writes, diskstat.avg_disk_latency / 100, diskstat.avg_disk_latency % 100);
 
-    diskstat.reads = diskstat.writes = diskstat.avg_latency = 0; // reset stats
+    diskstat.disk_reads = diskstat.disk_writes = diskstat.avg_disk_latency = 0; // reset stats
     // Test 2: SSTF Scheduling
     printf("\n--- Setting Policy: SSTF ---\n");
     if(setdisksched(SSTF_11) < 0) {
@@ -71,9 +71,9 @@ test_pa4_11(void)
     } else {
         trigger_swap_workload_11();
     }
-    getdiskstats(getpid2(),&diskstat);
-    printf("\nDisk Stats (SSTF): Reads=%d, Writes=%d, Avg Latency=%d.%d ticks\n",
-           diskstat.reads, diskstat.writes, diskstat.avg_latency / 100, diskstat.avg_latency % 100);
+    getdiskstats(&diskstat);
+    printf("\nDisk Stats (SSTF):.disk_reads=%ld,.disk_writes=%ld, Avg Latency=%ld.%ld ticks\n",
+           diskstat.disk_reads, diskstat.disk_writes, diskstat.avg_disk_latency / 100, diskstat.avg_disk_latency % 100);
 
     printf("\n=== Tests Completed ===\n");
 }
@@ -115,7 +115,6 @@ test_pa4_12(void)
 {
     printf("=== Test l: Basic Disk Scheduling System Call Sanity ===\n");
     struct diskstats st;
-    int pid = getpid2();
 
     // -----------------------------------------------------------------------
     printf("[1] setdisksched: invalid policies must be rejected\n");
@@ -146,27 +145,27 @@ test_pa4_12(void)
     force_swap_io_12();
 
     memset(&st, 0, sizeof(st));
-    if (getdiskstats(pid, &st) != 0) {
+    if (getdiskstats(&st) != 0) {
         printf("  FAIL: getdiskstats returned error\n");
         return;
     }
-    printf("  FCFS stats -> reads=%d writes=%d avg_latency=%d.%d ticks\n",
-           st.reads, st.writes, st.avg_latency / 100, st.avg_latency % 100);
+    printf("  FCFS stats ->.disk_reads=%ld.disk_writes=%ld.avg_disk_latency=%ld.%ld ticks\n",
+           st.disk_reads, st.disk_writes, st.avg_disk_latency / 100, st.avg_disk_latency % 100);
 
-    if (st.writes > 0)
-        printf("  PASS: disk_writes > 0 (swap-out happened)\n");
+    if (st.disk_writes > 0)
+        printf("  PASS: disk.disk_writes > 0 (swap-out happened)\n");
     else
-        printf("  FAIL: disk_writes == 0\n");
+        printf("  FAIL: disk.disk_writes == 0\n");
 
-    if (st.reads > 0)
-        printf("  PASS: disk_reads > 0 (swap-in happened)\n");
+    if (st.disk_reads > 0)
+        printf("  PASS: disk.disk_reads > 0 (swap-in happened)\n");
     else
-        printf("  FAIL: disk_reads == 0\n");
+        printf("  FAIL: disk.disk_reads == 0\n");
 
-    if (st.avg_latency > 0)
-        printf("  PASS: avg_latency > 0\n");
+    if (st.avg_disk_latency > 0)
+        printf("  PASS:.avg_disk_latency > 0\n");
     else
-        printf("  FAIL: avg_latency == 0 — latency model not running\n");
+        printf("  FAIL:.avg_disk_latency == 0 — latency model not running\n");
 
     // -----------------------------------------------------------------------
     printf("[3] setdisksched(SSTF)\n");
@@ -179,19 +178,19 @@ test_pa4_12(void)
     printf("[4] getdiskstats: invalid PID handling\n");
     struct diskstats bad;
     memset(&bad, 0, sizeof(bad));
-    if (getdiskstats(-1, &bad) < 0)
+    if (getdiskstats(&bad) < 0)
         printf("  PASS: PID -1 rejected\n");
     else
         printf("  FAIL: PID -1 accepted\n");
 
-    if (getdiskstats(99999, &bad) < 0)
+    if (getdiskstats(&bad) < 0)
         printf("  PASS: PID 99999 rejected\n");
     else
         printf("  FAIL: PID 99999 accepted\n");
 
     // -----------------------------------------------------------------------
     printf("[5] stats are non-negative\n");
-    if (st.reads >= 0 && st.writes >= 0 && st.avg_latency >= 0)
+    if (st.disk_reads >= 0 && st.disk_writes >= 0 && st.avg_disk_latency >= 0)
         printf("  PASS: all counters non-negative\n");
     else
         printf("  FAIL: negative counter detected\n");
@@ -236,7 +235,6 @@ test_pa4_13(void)
     printf("=== Test m: FCFS vs SSTF Latency Comparison ===\n");
 
     struct diskstats fcfs_st, sstf_st;
-    int pid = getpid2();
 
     // ------------------------------------------------------------------
     // Run FCFS workload in child so stats are isolated
@@ -255,13 +253,13 @@ test_pa4_13(void)
     // reports THIS process's activity
     setdisksched(FCFS_13);
     strided_io_13();
-    if (getdiskstats(pid, &fcfs_st) != 0) {
+    if (getdiskstats(&fcfs_st) != 0) {
         printf("  FAIL: getdiskstats (FCFS) error\n");
         return;
     }
-    printf("  FCFS  -> reads=%d writes=%d avg_latency=%d.%d ticks\n",
-           fcfs_st.reads, fcfs_st.writes,
-           fcfs_st.avg_latency / 100, fcfs_st.avg_latency % 100);
+    printf("  FCFS  ->.disk_reads=%ld.disk_writes=%ld.avg_disk_latency=%ld.%ld ticks\n",
+           fcfs_st.disk_reads, fcfs_st.disk_writes,
+           fcfs_st.avg_disk_latency / 100, fcfs_st.avg_disk_latency % 100);
 
     // ------------------------------------------------------------------
     printf("[2] Running workload under SSTF...\n");
@@ -271,41 +269,41 @@ test_pa4_13(void)
     // Note: getdiskstats returns cumulative stats; capture delta
     struct diskstats after_sstf;
     memset(&after_sstf, 0, sizeof(after_sstf));
-    if (getdiskstats(pid, &after_sstf) != 0) {
+    if (getdiskstats(&after_sstf) != 0) {
         printf("  FAIL: getdiskstats (SSTF) error\n");
         return;
     }
     // sstf delta is after_sstf minus fcfs_st (same pid, cumulative)
-    sstf_st.reads       = after_sstf.reads       - fcfs_st.reads;
-    sstf_st.writes      = after_sstf.writes      - fcfs_st.writes;
-    // avg_latency is already an average, use the post value
-    sstf_st.avg_latency = after_sstf.avg_latency;
+    sstf_st.disk_reads       = after_sstf.disk_reads       - fcfs_st.disk_reads;
+    sstf_st.disk_writes      = after_sstf.disk_writes      - fcfs_st.disk_writes;
+    //.avg_disk_latency is already an average, use the post value
+    sstf_st.avg_disk_latency = after_sstf.avg_disk_latency;
 
-    printf("  SSTF  -> reads=%d writes=%d avg_latency=%d.%d ticks\n",
-           sstf_st.reads, sstf_st.writes,
-           sstf_st.avg_latency / 100, sstf_st.avg_latency % 100);
+    printf("  SSTF  ->.disk_reads=%ld.disk_writes=%ld.avg_disk_latency=%ld.%ld ticks\n",
+           sstf_st.disk_reads, sstf_st.disk_writes,
+           sstf_st.avg_disk_latency / 100, sstf_st.avg_disk_latency % 100);
 
     // ------------------------------------------------------------------
     printf("[3] Latency sanity checks\n");
-    if (fcfs_st.avg_latency > 0)
+    if (fcfs_st.avg_disk_latency > 0)
         printf("  PASS: FCFS latency > 0\n");
     else
         printf("  FAIL: FCFS latency == 0\n");
 
-    if (after_sstf.avg_latency > 0)
+    if (after_sstf.avg_disk_latency > 0)
         printf("  PASS: SSTF latency > 0\n");
     else
         printf("  FAIL: SSTF latency == 0\n");
 
     // SSTF average latency should not be worse than FCFS overall
     // (we compare final averages because running order affects head pos)
-    if (after_sstf.avg_latency <= fcfs_st.avg_latency)
-        printf("  PASS: SSTF avg_latency <= FCFS avg_latency"
-               " (%d.%d <= %d.%d)\n",
-               after_sstf.avg_latency/100, after_sstf.avg_latency%100,
-               fcfs_st.avg_latency/100, fcfs_st.avg_latency%100);
+    if (after_sstf.avg_disk_latency <= fcfs_st.avg_disk_latency)
+        printf("  PASS: SSTF.avg_disk_latency <= FCFS.avg_disk_latency"
+               " (%ld.%ld <= %ld.%ld)\n",
+               after_sstf.avg_disk_latency/100, after_sstf.avg_disk_latency%100,
+               fcfs_st.avg_disk_latency/100, fcfs_st.avg_disk_latency%100);
     else
-        printf("  NOTE: SSTF avg_latency > FCFS avg_latency — workload"
+        printf("  NOTE: SSTF.avg_disk_latency > FCFS.avg_disk_latency — workload"
                " may be too sequential; both policies functioning.\n");
 
     // ------------------------------------------------------------------
@@ -316,11 +314,11 @@ test_pa4_13(void)
     // ------------------------------------------------------------------
     printf("[5] Minimum latency >= rotational delay (C=7 ticks * 100)\n");
     // Each I/O must have at least C=7 ticks latency (stored *100)
-    if (fcfs_st.avg_latency >= 700)
-        printf("  PASS: FCFS avg_latency includes rotational delay\n");
+    if (fcfs_st.avg_disk_latency >= 700)
+        printf("  PASS: FCFS.avg_disk_latency includes rotational delay\n");
     else
-        printf("  FAIL: FCFS avg_latency %d.%d < 7.00 ticks\n",
-               fcfs_st.avg_latency/100, fcfs_st.avg_latency%100);
+        printf("  FAIL: FCFS.avg_disk_latency %ld.%ld < 7.00 ticks\n",
+               fcfs_st.avg_disk_latency/100, fcfs_st.avg_disk_latency%100);
 
     printf("=== Test m done ===\n");
 }

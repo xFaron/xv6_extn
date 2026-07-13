@@ -8,7 +8,6 @@
 #include "kernel/types.h"
 #include "kernel/stat.h"
 #include "user/user.h"
-#include "kernel/vmstats.h"
 
 static int
 all_non_negative(const struct vmstats *s)
@@ -42,10 +41,10 @@ test_pa4_1(void)
   }
 
   // Touch two fresh pages to trigger lazy allocation/page-fault activity.
-  char *base = sbrk(2 * 4096);
+  char *base = sbrklazy(2 * 4096);
   if (base == (char *)-1)
   {
-    printf("FAIL: sbrk failed\n");
+    printf("FAIL: sbrklazy failed\n");
     return;
   }
   base[0] = 'x';
@@ -107,10 +106,10 @@ test_pa4_2(void)
     printf("=== test_basic_pf: Basic Page Fault Test ===\n");
     printf("PID: %d\n", pid);
 
-    // Allocate NUM_PAGES_2 pages via sbrk
-    char *mem = sbrk(NUM_PAGES_2 * PAGE_SIZE_2);
+    // Allocate NUM_PAGES_2 pages via sbrklazy
+    char *mem = sbrklazy(NUM_PAGES_2 * PAGE_SIZE_2);
     if (mem == (char *)-1) {
-        printf("FAIL: sbrk failed\n");
+        printf("FAIL: sbrklazy failed\n");
         return;
     }
 
@@ -196,7 +195,7 @@ test_pa4_7(void)
 
     // --- Test 3: Stats monotonically increase ---
     printf("[Test 3] Monotonic increase\n");
-    char *mem = sbrk((uint64)PARENT_PAGES * PAGE_SIZE_7);
+    char *mem = sbrklazy((uint64)PARENT_PAGES * PAGE_SIZE_7);
     for (int i = 0; i < PARENT_PAGES; i++)
         mem[i * PAGE_SIZE_7] = (char)i;
 
@@ -221,7 +220,7 @@ test_pa4_7(void)
     int child_pid = fork();
     if (child_pid == 0) {
         // Child allocates its own pages
-        char *cmem = sbrk((uint64)CHILD_PAGES * PAGE_SIZE_7);
+        char *cmem = sbrklazy((uint64)CHILD_PAGES * PAGE_SIZE_7);
         for (int i = 0; i < CHILD_PAGES; i++)
             cmem[i * PAGE_SIZE_7] = (char)i;
         // Child doesn't call getvmstats — just exits

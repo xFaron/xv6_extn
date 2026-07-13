@@ -157,6 +157,11 @@ UPROGS=\
 	$U/_test_mlfq\
 	$U/_test_mlfq_s\
 	$U/_test_vmstats\
+	$U/_PA4_A\
+	$U/_PA4_B\
+	$U/_PA4_C\
+	$U/_PA4_D\
+	$U/_PA4_F\
 
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)

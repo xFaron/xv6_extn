@@ -5,8 +5,7 @@
 #include "kernel/types.h"
 #include "kernel/stat.h"
 #include "user/user.h"
-#include "kernel/diskstat.h"
-#include "kernel/vmstats.h"
+#include "kernel/types.h"
 
 // ============================================================
 // PA4_18 (original by Tanish)
@@ -19,7 +18,7 @@
 #define SPIN_ITERS   600000000   // enough to get demoted to level 2+
 
 static void do_swap_work_18(void) {
-    char *mem = sbrk(SWAP_PAGES_18 * PGSIZE_18);
+    char *mem = sbrklazy(SWAP_PAGES_18 * PGSIZE_18);
     if (mem == (char *)-1) return;
     for (int i = 0; i < SWAP_PAGES_18; i++)
         mem[i * PGSIZE_18] = (char)(i & 0xFF);
@@ -43,8 +42,7 @@ test_pa4_18(void)
     struct diskstats parent_before, parent_after;
     memset(&parent_before, 0, sizeof(parent_before));
     memset(&parent_after, 0, sizeof(parent_after));
-    int ppid = getpid2();
-    getdiskstats(ppid, &parent_before);
+    getdiskstats(&parent_before);
 
     int child = fork();
     if (child == 0) {
@@ -56,11 +54,13 @@ test_pa4_18(void)
     }
     wait(0);
 
-    getdiskstats(ppid, &parent_after);
-    int delta_reads  = parent_after.reads  - parent_before.reads;
-    int delta_writes = parent_after.writes - parent_before.writes;
-    printf("  parent delta: reads=%d writes=%d\n", delta_reads, delta_writes);
-    if (delta_reads == 0 && delta_writes == 0)
+    getdiskstats(&parent_after);
+    struct diskstats delta;
+
+    delta.disk_reads  = parent_after.disk_reads  - parent_before.disk_reads;
+    delta.disk_writes = parent_after.disk_writes - parent_before.disk_writes;
+    printf("  parent delta:.disk_reads=%ld.disk_writes=%ld\n", delta.disk_reads, delta.disk_writes);
+    if (delta.disk_reads == 0 && delta.disk_writes == 0)
         printf("  PASS: parent stats unaffected by child's disk I/O\n");
     else
         printf("  NOTE: parent delta non-zero — may share kernel I/O path\n");
@@ -73,11 +73,11 @@ test_pa4_18(void)
     do_swap_work_18();
     struct diskstats hi_st;
     memset(&hi_st, 0, sizeof(hi_st));
-    getdiskstats(ppid, &hi_st);
-    printf("  HI-priority: reads=%d writes=%d latency=%d.%d\n",
-           hi_st.reads - parent_after.reads,
-           hi_st.writes - parent_after.writes,
-           hi_st.avg_latency/100, hi_st.avg_latency%100);
+    getdiskstats(&hi_st);
+    printf("  HI-priority:.disk_reads=%ld.disk_writes=%ld latency=%ld.%ld\n",
+           hi_st.disk_reads - parent_after.disk_reads,
+           hi_st.disk_writes - parent_after.disk_writes,
+           hi_st.avg_disk_latency/100, hi_st.avg_disk_latency%100);
 
     // ------------------------------------------------------------------
     printf("[3] Low-priority process disk I/O\n");
@@ -94,7 +94,7 @@ test_pa4_18(void)
         do_swap_work_18();
         struct diskstats lo_st;
         memset(&lo_st, 0, sizeof(lo_st));
-        getdiskstats(getpid2(), &lo_st);
+        getdiskstats(&lo_st);
         write(lo_pipe[1], &lo_st, sizeof(lo_st));
         close(lo_pipe[1]);
         exit(0);
@@ -106,26 +106,26 @@ test_pa4_18(void)
     close(lo_pipe[0]);
     wait(0);
 
-    printf("  LO-priority: reads=%d writes=%d latency=%d.%d\n",
-           lo_st.reads, lo_st.writes,
-           lo_st.avg_latency/100, lo_st.avg_latency%100);
+    printf("  LO-priority:.disk_reads=%ld.disk_writes=%ld latency=%ld.%ld\n",
+           lo_st.disk_reads, lo_st.disk_writes,
+           lo_st.avg_disk_latency/100, lo_st.avg_disk_latency%100);
 
-    if (lo_st.reads > 0 && lo_st.writes > 0)
+    if (lo_st.disk_reads > 0 && lo_st.disk_writes > 0)
         printf("  PASS: low-priority process performed disk I/O\n");
     else
         printf("  FAIL: low-priority process had no I/O\n");
 
     // ------------------------------------------------------------------
     printf("[4] Policy switch mid-run correctness\n");
-    // Switch policy between writes and reads — data must still be correct
-    char *mem2 = sbrk(SWAP_PAGES_18 * PGSIZE_18);
-    if (mem2 == (char *)-1) { printf("  FAIL: sbrk\n"); return; }
+    // Switch policy between.disk_writes and.disk_reads — data must still be correct
+    char *mem2 = sbrklazy(SWAP_PAGES_18 * PGSIZE_18);
+    if (mem2 == (char *)-1) { printf("  FAIL: sbrklazy\n"); return; }
 
     setdisksched(FCFS_18);
     for (int i = 0; i < SWAP_PAGES_18; i++)
         mem2[i * PGSIZE_18] = (char)((i + 7) & 0xFF);
 
-    setdisksched(SSTF_18); // switch policy before reads
+    setdisksched(SSTF_18); // switch policy before.disk_reads
     int errs = 0;
     for (int i = 0; i < SWAP_PAGES_18; i++)
         if (mem2[i * PGSIZE_18] != (char)((i + 7) & 0xFF)) errs++;
@@ -139,8 +139,8 @@ test_pa4_18(void)
     printf("[5] Stats monotonically increase\n");
     struct diskstats final_st;
     memset(&final_st, 0, sizeof(final_st));
-    getdiskstats(ppid, &final_st);
-    if (final_st.reads >= hi_st.reads && final_st.writes >= hi_st.writes)
+    getdiskstats(&final_st);
+    if (final_st.disk_reads >= hi_st.disk_reads && final_st.disk_writes >= hi_st.disk_writes)
         printf("  PASS: stats only increase\n");
     else
         printf("  FAIL: stats went backwards\n");
@@ -181,10 +181,9 @@ test_pa4_19(void)
     printf("=== Test s: Disk Latency Model Verification ===\n");
 
     setraidmode(0); // RAID0 — simplest path
-    int pid = getpid2();
 
-    char *mem = sbrk(SWAP_PAGES_19 * PGSIZE_19);
-    if (mem == (char *)-1) { printf("  FAIL: sbrk\n"); return; }
+    char *mem = sbrklazy(SWAP_PAGES_19 * PGSIZE_19);
+    if (mem == (char *)-1) { printf("  FAIL: sbrklazy\n"); return; }
 
     // ------------------------------------------------------------------
     printf("[1] Minimum latency >= C=%d ticks (=%d in 100x units)\n",
@@ -195,32 +194,32 @@ test_pa4_19(void)
 
     struct diskstats st1;
     memset(&st1, 0, sizeof(st1));
-    getdiskstats(pid, &st1);
-    printf("  Sequential FCFS: reads=%d writes=%d avg_lat=%d.%d\n",
-           st1.reads, st1.writes, st1.avg_latency/100, st1.avg_latency%100);
+    getdiskstats(&st1);
+    printf("  Sequential FCFS:.disk_reads=%ld.disk_writes=%ld avg_lat=%ld.%ld\n",
+           st1.disk_reads, st1.disk_writes, st1.avg_disk_latency/100, st1.avg_disk_latency%100);
 
-    if (st1.avg_latency >= ROTATIONAL_C * 100)
-        printf("  PASS: avg_latency >= C*100 (%d >= %d)\n",
-               st1.avg_latency, ROTATIONAL_C * 100);
+    if (st1.avg_disk_latency >= ROTATIONAL_C * 100)
+        printf("  PASS:.avg_disk_latency >= C*100 (%ld >= %d)\n",
+               st1.avg_disk_latency, ROTATIONAL_C * 100);
     else
-        printf("  FAIL: avg_latency %d < minimum %d\n",
-               st1.avg_latency, ROTATIONAL_C * 100);
+        printf("  FAIL:.avg_disk_latency %ld < minimum %d\n",
+               st1.avg_disk_latency, ROTATIONAL_C * 100);
 
     // ------------------------------------------------------------------
-    printf("[2] Scattered access should yield higher avg_latency than sequential\n");
+    printf("[2] Scattered access should yield higher.avg_disk_latency than sequential\n");
 
     setdisksched(SSTF_19);
     scattered_access_19(mem, SWAP_PAGES_19, 1);
 
     struct diskstats st2;
     memset(&st2, 0, sizeof(st2));
-    getdiskstats(pid, &st2);
-    printf("  Scattered SSTF: reads=%d writes=%d avg_lat=%d.%d\n",
-           st2.reads, st2.writes, st2.avg_latency/100, st2.avg_latency%100);
+    getdiskstats(&st2);
+    printf("  Scattered SSTF:.disk_reads=%ld.disk_writes=%ld avg_lat=%ld.%ld\n",
+           st2.disk_reads, st2.disk_writes, st2.avg_disk_latency/100, st2.avg_disk_latency%100);
 
-    // avg_latency after scatter >= after sequential (cumulative average)
+    //.avg_disk_latency after scatter >= after sequential (cumulative average)
     // This is a soft check because avg is cumulative over all ops
-    if (st2.avg_latency >= st1.avg_latency)
+    if (st2.avg_disk_latency >= st1.avg_disk_latency)
         printf("  PASS: cumulative latency did not drop\n");
     else
         printf("  NOTE: cumulative avg dropped — SSTF reordered effectively\n");
@@ -231,28 +230,28 @@ test_pa4_19(void)
     struct diskstats before_fcfs, after_fcfs, before_sstf, after_sstf;
 
     setdisksched(FCFS_19);
-    getdiskstats(pid, &before_fcfs);
+    getdiskstats(&before_fcfs);
     scattered_access_19(mem, SWAP_PAGES_19, 2);
-    getdiskstats(pid, &after_fcfs);
-    int fcfs_lat = after_fcfs.avg_latency;
+    getdiskstats(&after_fcfs);
+    int fcfs_lat = after_fcfs.avg_disk_latency;
 
     setdisksched(SSTF_19);
-    getdiskstats(pid, &before_sstf);
+    getdiskstats(&before_sstf);
     scattered_access_19(mem, SWAP_PAGES_19, 3);
-    getdiskstats(pid, &after_sstf);
-    int sstf_lat = after_sstf.avg_latency;
+    getdiskstats(&after_sstf);
+    int sstf_lat = after_sstf.avg_disk_latency;
 
     printf("  FCFS avg_lat=%d.%d  SSTF avg_lat=%d.%d\n",
            fcfs_lat/100, fcfs_lat%100, sstf_lat/100, sstf_lat%100);
 
     if (sstf_lat <= fcfs_lat)
-        printf("  PASS: SSTF avg_latency <= FCFS avg_latency\n");
+        printf("  PASS: SSTF.avg_disk_latency <= FCFS.avg_disk_latency\n");
     else
         printf("  NOTE: SSTF avg higher (cumulative includes prior FCFS ops)\n");
 
     // ------------------------------------------------------------------
     printf("[4] Latency > 0 for all ops\n");
-    if (after_sstf.avg_latency > 0 && after_fcfs.avg_latency > 0)
+    if (after_sstf.avg_disk_latency > 0 && after_fcfs.avg_disk_latency > 0)
         printf("  PASS: both policies record positive latency\n");
     else
         printf("  FAIL: zero latency detected\n");
@@ -288,9 +287,9 @@ test_pa4_19(void)
 
 typedef struct {
     int pid;
-    int reads;
-    int writes;
-    int avg_latency;
+    int disk_reads;
+    int disk_writes;
+    int avg_disk_latency;
     int errors;
 } ChildReport_20;
 
@@ -355,7 +354,7 @@ test_pa4_20(void)
             setraidmode(child_modes[c]);
             setdisksched(FCFS_20);
 
-            char *mem = sbrk(SWAP_PAGES_20 * PGSIZE_20);
+            char *mem = sbrklazy(SWAP_PAGES_20 * PGSIZE_20);
             if (mem == (char *)-1) { rep.errors = 99; goto done_20; }
 
             // Write
@@ -377,10 +376,10 @@ test_pa4_20(void)
         done_20:;
             struct diskstats st;
             memset(&st, 0, sizeof(st));
-            getdiskstats(rep.pid, &st);
-            rep.reads       = st.reads;
-            rep.writes      = st.writes;
-            rep.avg_latency = st.avg_latency;
+            getdiskstats(&st);
+            rep.disk_reads       = st.disk_reads;
+            rep.disk_writes      = st.disk_writes;
+            rep.avg_disk_latency = st.avg_disk_latency;
 
             write(pipefd[c][1], &rep, sizeof(rep));
             close(pipefd[c][1]);
@@ -400,15 +399,15 @@ test_pa4_20(void)
     int all_ok = 1;
     for (int c = 0; c < NCHILDREN_20; c++) {
         ChildReport_20 *r = &reports[c];
-        printf("  child %d (%s): pid=%d reads=%d writes=%d"
+        printf("  child %d (%s): pid=%d.disk_reads=%d.disk_writes=%d"
                " latency=%d.%d errors=%d\n",
                c, mnames[c], r->pid,
-               r->reads, r->writes,
-               r->avg_latency/100, r->avg_latency%100,
+               r->disk_reads, r->disk_writes,
+               r->avg_disk_latency/100, r->avg_disk_latency%100,
                r->errors);
         if (r->errors != 0)   all_ok = 0;
-        if (r->reads  == 0)  { printf("  FAIL: child %d no reads\n",  c); all_ok = 0; }
-        if (r->writes == 0)  { printf("  FAIL: child %d no writes\n", c); all_ok = 0; }
+        if (r->disk_reads  == 0)  { printf("  FAIL: child %d no.disk_reads\n",  c); all_ok = 0; }
+        if (r->disk_writes == 0)  { printf("  FAIL: child %d no.disk_writes\n", c); all_ok = 0; }
     }
 
     if (all_ok)
@@ -419,11 +418,12 @@ test_pa4_20(void)
     // ------------------------------------------------------------------
     printf("[4] Stats don't leak between children\n");
     // Each child has its own pid, so stats from different pids differ
-    int unique_reads = 1;
-    for (int a = 0; a < NCHILDREN_20 && unique_reads; a++)
+    struct diskstats unique;
+    unique.disk_reads = 1;
+    for (int a = 0; a < NCHILDREN_20 && unique.disk_reads; a++)
         for (int b = a+1; b < NCHILDREN_20; b++)
-            if (reports[a].pid == reports[b].pid) unique_reads = 0;
-    if (unique_reads)
+            if (reports[a].pid == reports[b].pid) unique.disk_reads = 0;
+    if (unique.disk_reads)
         printf("  PASS: all children have distinct PIDs (stat isolation)\n");
     else
         printf("  WARN: duplicate PIDs detected\n");
@@ -461,11 +461,11 @@ test_pa4_21(void)
     memset(&vm_before, 0, sizeof(vm_before));
     memset(&dk_before, 0, sizeof(dk_before));
 
-    char *mem = sbrk(NUM_PAGES_21 * PGSIZE_21);
-    if (mem == (char *)-1) { printf("  FAIL: sbrk\n"); return; }
+    char *mem = sbrklazy(NUM_PAGES_21 * PGSIZE_21);
+    if (mem == (char *)-1) { printf("  FAIL: sbrklazy\n"); return; }
 
     getvmstats(pid, &vm_before);
-    getdiskstats(pid, &dk_before);
+    getdiskstats(&dk_before);
 
     // ------------------------------------------------------------------
     printf("[1] Multi-pass write+read over %d pages\n", NUM_PAGES_21);
@@ -495,15 +495,15 @@ test_pa4_21(void)
     }
 
     getvmstats(pid, &vm_after);
-    getdiskstats(pid, &dk_after);
+    getdiskstats(&dk_after);
 
     printf("\n  VM stats: faults=%d evicted=%d sin=%d sout=%d res=%d\n",
            vm_after.page_faults, vm_after.pages_evicted,
            vm_after.pages_swapped_in, vm_after.pages_swapped_out,
            vm_after.resident_pages);
-    printf("  Disk stats: reads=%d writes=%d latency=%d.%d\n",
-           dk_after.reads, dk_after.writes,
-           dk_after.avg_latency/100, dk_after.avg_latency%100);
+    printf("  Disk stats:.disk_reads=%ld.disk_writes=%ld latency=%ld.%ld\n",
+           dk_after.disk_reads, dk_after.disk_writes,
+           dk_after.avg_disk_latency/100, dk_after.avg_disk_latency%100);
 
     // ------------------------------------------------------------------
     printf("[2] Evictions and swap I/O occurred\n");
@@ -517,17 +517,17 @@ test_pa4_21(void)
     else
         printf("  FAIL: no swap-ins recorded\n");
 
-    if (dk_after.writes > dk_before.writes)
-        printf("  PASS: disk writes increased (%d)\n",
-               dk_after.writes - dk_before.writes);
+    if (dk_after.disk_writes > dk_before.disk_writes)
+        printf("  PASS: disk.disk_writes increased (%ld)\n",
+               dk_after.disk_writes - dk_before.disk_writes);
     else
-        printf("  FAIL: no new disk writes\n");
+        printf("  FAIL: no new disk.disk_writes\n");
 
-    if (dk_after.reads > dk_before.reads)
-        printf("  PASS: disk reads increased (%d)\n",
-               dk_after.reads - dk_before.reads);
+    if (dk_after.disk_reads > dk_before.disk_reads)
+        printf("  PASS: disk.disk_reads increased (%ld)\n",
+               dk_after.disk_reads - dk_before.disk_reads);
     else
-        printf("  FAIL: no new disk reads\n");
+        printf("  FAIL: no new disk.disk_reads\n");
 
     // ------------------------------------------------------------------
     printf("[3] Overall data integrity\n");
@@ -545,7 +545,7 @@ test_pa4_21(void)
 
     int child = fork();
     if (child == 0) {
-        // Child overwrites with different pattern
+        // Child ove.disk_writes with different pattern
         for (int i = 0; i < NUM_PAGES_21; i++)
             mem[i * PGSIZE_21] = pat_21(i, 200);
         // Verify child pattern
@@ -577,7 +577,7 @@ test_pa4_21(void)
     if (cleanup_child == 0) {
         setraidmode(RAID0_21);
         setdisksched(SSTF_21);
-        char *extra = sbrk(FRAME_LIMIT_21 * 2 * PGSIZE_21);
+        char *extra = sbrklazy(FRAME_LIMIT_21 * 2 * PGSIZE_21);
         if (extra != (char *)-1) {
             for (int i = 0; i < FRAME_LIMIT_21 * 2; i++)
                 extra[i * PGSIZE_21] = (char)i;
@@ -623,10 +623,9 @@ test_pa4_22(void)
     printf("=== Test v: SSTF Head Position Tracking ===\n");
 
     setraidmode(RAID0_22);
-    int pid = getpid2();
 
-    char *mem = sbrk(SWAP_PAGES_22 * PGSIZE_22);
-    if (mem == (char *)-1) { printf("  FAIL: sbrk\n"); return; }
+    char *mem = sbrklazy(SWAP_PAGES_22 * PGSIZE_22);
+    if (mem == (char *)-1) { printf("  FAIL: sbrklazy\n"); return; }
 
     // ------------------------------------------------------------------
     printf("[1] FCFS interleaved workload (high seek distance)\n");
@@ -635,10 +634,10 @@ test_pa4_22(void)
 
     struct diskstats st_fcfs;
     memset(&st_fcfs, 0, sizeof(st_fcfs));
-    getdiskstats(pid, &st_fcfs);
-    printf("  FCFS: reads=%d writes=%d avg_lat=%d.%d ticks\n",
-           st_fcfs.reads, st_fcfs.writes,
-           st_fcfs.avg_latency/100, st_fcfs.avg_latency%100);
+    getdiskstats(&st_fcfs);
+    printf("  FCFS:.disk_reads=%ld.disk_writes=%ld avg_lat=%ld.%ld ticks\n",
+           st_fcfs.disk_reads, st_fcfs.disk_writes,
+           st_fcfs.avg_disk_latency/100, st_fcfs.avg_disk_latency%100);
 
     // ------------------------------------------------------------------
     printf("[2] SSTF same interleaved workload (lower seek distance)\n");
@@ -647,14 +646,14 @@ test_pa4_22(void)
 
     struct diskstats st_sstf;
     memset(&st_sstf, 0, sizeof(st_sstf));
-    getdiskstats(pid, &st_sstf);
-    printf("  SSTF (cumulative): reads=%d writes=%d avg_lat=%d.%d ticks\n",
-           st_sstf.reads, st_sstf.writes,
-           st_sstf.avg_latency/100, st_sstf.avg_latency%100);
+    getdiskstats(&st_sstf);
+    printf("  SSTF (cumulative):.disk_reads=%ld.disk_writes=%ld avg_lat=%ld.%ld ticks\n",
+           st_sstf.disk_reads, st_sstf.disk_writes,
+           st_sstf.avg_disk_latency/100, st_sstf.avg_disk_latency%100);
 
     // ------------------------------------------------------------------
-    printf("[3] SSTF avg_latency not worse than FCFS\n");
-    if (st_sstf.avg_latency <= st_fcfs.avg_latency)
+    printf("[3] SSTF.avg_disk_latency not worse than FCFS\n");
+    if (st_sstf.avg_disk_latency <= st_fcfs.avg_disk_latency)
         printf("  PASS: SSTF avg_lat <= FCFS avg_lat\n");
     else
         printf("  NOTE: SSTF cumulative higher — head already moved by FCFS pass\n");
@@ -662,7 +661,7 @@ test_pa4_22(void)
     // ------------------------------------------------------------------
     printf("[4] All requests drained (no queue backlog)\n");
     // If queue drains correctly, a new small workload completes quickly
-    char *probe = sbrk(5 * PGSIZE_22);
+    char *probe = sbrklazy(5 * PGSIZE_22);
     if (probe != (char *)-1) {
         for (int i = 0; i < 5; i++) probe[i * PGSIZE_22] = (char)i;
         int ok = 1;
@@ -687,16 +686,16 @@ test_pa4_22(void)
         printf("  FAIL: %d errors\n", errs);
 
     // ------------------------------------------------------------------
-    printf("[6] avg_latency always >= rotational delay (700 in 100x units)\n");
-    if (st_fcfs.avg_latency >= 700)
+    printf("[6].avg_disk_latency always >= rotational delay (700 in 100x units)\n");
+    if (st_fcfs.avg_disk_latency >= 700)
         printf("  PASS: FCFS latency >= C*100\n");
     else
-        printf("  FAIL: FCFS latency %d < 700\n", st_fcfs.avg_latency);
+        printf("  FAIL: FCFS latency %ld < 700\n", st_fcfs.avg_disk_latency);
 
-    if (st_sstf.avg_latency >= 700)
+    if (st_sstf.avg_disk_latency >= 700)
         printf("  PASS: SSTF latency >= C*100\n");
     else
-        printf("  FAIL: SSTF latency %d < 700\n", st_sstf.avg_latency);
+        printf("  FAIL: SSTF latency %ld < 700\n", st_sstf.avg_disk_latency);
 
     printf("=== Test v done ===\n");
 }

@@ -10,6 +10,8 @@
 #define LOGBLOCKS    (MAXOPBLOCKS*3)  // max data blocks in on-disk log
 #define NBUF         (MAXOPBLOCKS*3)  // size of disk block cache
 #define FSSIZE       2000  // size of file system in blocks
+#define SWAPBLOCKS   8192  // raw disk blocks reserved for swap (4 disks × 512 pages × 4 blocks)
+#define DISKSIZE     (FSSIZE + SWAPBLOCKS)  // total disk image blocks = 10192
 #define MAXPATH      128   // maximum file path name
 #define USERSTACK    1     // user stack pages
 

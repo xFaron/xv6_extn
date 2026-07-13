@@ -4,7 +4,6 @@
 #include "kernel/types.h"
 #include "kernel/stat.h"
 #include "user/user.h"
-#include "kernel/vmstats.h"
 
 // ============================================================
 // PA4_5 (original by Tanish)
@@ -34,7 +33,7 @@ test_pa4_5(void)
         for (int i = 0; i < SPIN_ITERS; i++) x++;
 
         // Allocate and touch working set
-        char *mem = sbrk((uint64)WORK_PAGES * PAGE_SIZE_5);
+        char *mem = sbrklazy((uint64)WORK_PAGES * PAGE_SIZE_5);
         for (int i = 0; i < WORK_PAGES; i++)
             mem[i * PAGE_SIZE_5] = (char)i;
 
@@ -65,7 +64,7 @@ test_pa4_5(void)
         close(pipe_lo[0]); close(pipe_lo[1]);
 
         // Immediately allocate working set (stays at top MLFQ queue)
-        char *mem = sbrk((uint64)WORK_PAGES * PAGE_SIZE_5);
+        char *mem = sbrklazy((uint64)WORK_PAGES * PAGE_SIZE_5);
         for (int i = 0; i < WORK_PAGES; i++)
             mem[i * PAGE_SIZE_5] = (char)(i + 100);
 
@@ -99,7 +98,7 @@ test_pa4_5(void)
 
     // Apply memory pressure: allocate a large region to push others out
     int pressure_pages = 80;
-    char *pressure = sbrk((uint64)pressure_pages * PAGE_SIZE_5);
+    char *pressure = sbrklazy((uint64)pressure_pages * PAGE_SIZE_5);
     for (int i = 0; i < pressure_pages; i++)
         pressure[i * PAGE_SIZE_5] = (char)i;
 

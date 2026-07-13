@@ -4,7 +4,7 @@
 #include "kernel/types.h"
 #include "kernel/stat.h"
 #include "user/user.h"
-#include "kernel/diskstat.h"
+#include "kernel/types.h"
 
 // ============================================================
 // PA4_14 (original by Tanish)
@@ -82,33 +82,34 @@ test_pa4_14(void)
     printf("[4] Disk I/O was generated\n");
     struct diskstats st;
     memset(&st, 0, sizeof(st));
-    if (getdiskstats(getpid2(), &st) != 0) {
+    if (getdiskstats(&st) != 0) {
         printf("  FAIL: getdiskstats error\n");
         return;
     }
-    printf("  reads=%d writes=%d avg_latency=%d.%d ticks\n",
-           st.reads, st.writes, st.avg_latency/100, st.avg_latency%100);
+    printf(" .disk_reads=%ld.disk_writes=%ld.avg_disk_latency=%ld.%ld ticks\n",
+           st.disk_reads, st.disk_writes, st.avg_disk_latency/100, st.avg_disk_latency%100);
 
-    if (st.writes > 0)
-        printf("  PASS: swap-out (writes) occurred\n");
+    if (st.disk_writes > 0)
+        printf("  PASS: swap-out .disk_writes) occurred\n");
     else
-        printf("  FAIL: no writes recorded — check swap/RAID path\n");
+        printf("  FAIL: no.disk_writes recorded — check swap/RAID path\n");
 
-    if (st.reads > 0)
-        printf("  PASS: swap-in (reads) occurred\n");
+    if (st.disk_reads > 0)
+        printf("  PASS: swap-in .disk_reads) occurred\n");
     else
-        printf("  FAIL: no reads recorded\n");
+        printf("  FAIL: no.disk_reads recorded\n");
 
     // ------------------------------------------------------------------
     printf("[5] RAID0 stripe count plausibility\n");
     // Each page = 4 blocks (PGSIZE/BSIZE = 4096/1024 = 4)
     // In RAID0 each block goes to a different disk; expect many ops
-    int expected_min_writes = SWAP_PAGES_14 * 4; // 4 blocks per page
-    if (st.writes >= expected_min_writes / 4) // some fraction acceptable
+    struct diskstats expected_min;
+    expected_min.disk_writes = SWAP_PAGES_14 * 4; // 4 blocks per page
+    if (st.disk_writes >= expected_min.disk_writes / 4) // some fraction acceptable
         printf("  PASS: write count plausible for RAID0 striping\n");
     else
-        printf("  NOTE: write count %d may be lower than expected %d\n",
-               st.writes, expected_min_writes / 4);
+        printf("  NOTE: write count %ld may be lower than expected %ld\n",
+               st.disk_writes, expected_min.disk_writes / 4);
 
     printf("=== Test n done (total_errs=%d) ===\n", total_errs);
 }
@@ -212,16 +213,16 @@ test_pa4_15(void)
 
     // ------------------------------------------------------------------
     printf("[6] Disk I/O stats plausible for RAID1\n");
-    // RAID1 writes each block twice (primary + mirror)
+    // RAID1.disk_writes each block twice (primary + mirror)
     struct diskstats st;
     memset(&st, 0, sizeof(st));
-    getdiskstats(getpid2(), &st);
-    printf("  reads=%d writes=%d avg_latency=%d.%d\n",
-           st.reads, st.writes, st.avg_latency/100, st.avg_latency%100);
-    if (st.writes > 0 && st.reads > 0)
+    getdiskstats(&st);
+    printf(" .disk_reads=%ld.disk_writes=%ld.avg_disk_latency=%ld.%ld\n",
+           st.disk_reads, st.disk_writes, st.avg_disk_latency/100, st.avg_disk_latency%100);
+    if (st.disk_writes > 0 && st.disk_reads > 0)
         printf("  PASS: I/O recorded\n");
     else
-        printf("  FAIL: missing reads or writes\n");
+        printf("  FAIL: missing.disk_reads or.disk_writes\n");
 
     // Restore: no failed disk (use disk 3 as sentinel — will be reset
     // at next setraidmode call in later tests)
@@ -313,17 +314,17 @@ test_pa4_16(void)
     printf("[5] I/O stats\n");
     struct diskstats st;
     memset(&st, 0, sizeof(st));
-    getdiskstats(getpid2(), &st);
-    printf("  reads=%d writes=%d avg_latency=%d.%d ticks\n",
-           st.reads, st.writes, st.avg_latency/100, st.avg_latency%100);
+    getdiskstats(&st);
+    printf(" .disk_reads=%ld.disk_writes=%ld.avg_disk_latency=%ld.%ld ticks\n",
+           st.disk_reads, st.disk_writes, st.avg_disk_latency/100, st.avg_disk_latency%100);
 
-    if (st.writes > 0 && st.reads > 0)
+    if (st.disk_writes > 0 && st.disk_reads > 0)
         printf("  PASS: I/O recorded under RAID5\n");
     else
         printf("  FAIL: missing I/O counters\n");
 
-    // RAID5 writes data + parity; expect more writes than RAID0
-    printf("  NOTE: RAID5 generates extra writes for parity blocks\n");
+    // RAID5.disk_writes data + parity; expect more.disk_writes than RAID0
+    printf("  NOTE: RAID5 generates extra.disk_writes for parity blocks\n");
 
     printf("=== Test p done (total_errs=%d) ===\n", total_errs);
 }
@@ -426,10 +427,10 @@ test_pa4_17(void)
     printf("[8] I/O stats after reconstruction tests\n");
     struct diskstats st;
     memset(&st, 0, sizeof(st));
-    getdiskstats(getpid2(), &st);
-    printf("  reads=%d writes=%d avg_latency=%d.%d ticks\n",
-           st.reads, st.writes, st.avg_latency/100, st.avg_latency%100);
-    if (st.reads > 0 && st.writes > 0)
+    getdiskstats(&st);
+    printf(" .disk_reads=%ld.disk_writes=%ld.avg_disk_latency=%ld.%ld ticks\n",
+           st.disk_reads, st.disk_writes, st.avg_disk_latency/100, st.avg_disk_latency%100);
+    if (st.disk_reads > 0 && st.disk_writes > 0)
         printf("  PASS: I/O correctly tracked through reconstruction\n");
     else
         printf("  FAIL: I/O counters missing\n");

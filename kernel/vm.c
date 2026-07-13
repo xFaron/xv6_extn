@@ -203,6 +203,7 @@ uvmunmap(pagetable_t pagetable, uint64 va, uint64 npages, int do_free)
       continue;
     if((*pte & PTE_V) == 0) {
       // If swapped out, free the swap slot
+      // Check
       if (do_free && (*pte & PTE_SWAPPED))
         pa3_free_swap_slot((int)(*pte >> 10));
       *pte = 0;

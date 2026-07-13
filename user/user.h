@@ -34,6 +34,9 @@ int getchildsyscount(int);
 int getlevel(void);
 int getmlfqinfo(int pid, struct mlfqinfo *info);
 int getvmstats(int pid, struct vmstats *info);
+int setdisksched(int policy);
+int setraidmode(int mode);
+int getdiskstats(struct diskstats *info);
 
 // ulib.c
 int stat(const char*, struct stat*);
